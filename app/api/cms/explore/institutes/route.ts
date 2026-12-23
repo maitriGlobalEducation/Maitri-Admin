@@ -18,39 +18,39 @@ const populateInstitute = (query: any) =>
     .populate("brands.brandId", "name slug")
     .populate("campuses.campusId", "name slug city country");
 
-export async function GET() {
-  try {
-    const { admin } = await authorizeAdmin();
+// export async function GET() {
+//   try {
+//     const { admin } = await authorizeAdmin();
 
-    await connectDB();
+//     await connectDB();
 
-    const filter = admin ? {} : { status: "published" };
+//     const filter = admin ? {} : { status: "published" };
 
-    const institutes = await populateInstitute(ExploreInstitute.find(filter))
-      .sort({ sortOrder: 1, createdAt: -1 })
-      .lean();
+//     const institutes = await populateInstitute(ExploreInstitute.find(filter))
+//       .sort({ sortOrder: 1, createdAt: -1 })
+//       .lean();
 
-    // console.log(
-    //   "Institute content from MongoDB:",
-    //   institutes.map((institute: { name: string; content: any }) => ({
-    //     name: institute.name,
-    //     content: institute.content,
-    //   })),
-    // );
+//     // console.log(
+//     //   "Institute content from MongoDB:",
+//     //   institutes.map((institute: { name: string; content: any }) => ({
+//     //     name: institute.name,
+//     //     content: institute.content,
+//     //   })),
+//     // );
 
-    return NextResponse.json({
-      success: true,
-      institutes,
-    });
-  } catch (error) {
-    console.error("GET institutes error:", error);
+//     return NextResponse.json({
+//       success: true,
+//       institutes,
+//     });
+//   } catch (error) {
+//     console.error("GET institutes error:", error);
 
-    return NextResponse.json(
-      { success: false, message: "Failed to fetch institutes." },
-      { status: 500 },
-    );
-  }
-}
+//     return NextResponse.json(
+//       { success: false, message: "Failed to fetch institutes." },
+//       { status: 500 },
+//     );
+//   }
+// }
 
 export async function POST(request: NextRequest) {
   try {

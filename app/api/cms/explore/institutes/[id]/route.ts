@@ -139,14 +139,21 @@ export async function PUT(request: NextRequest, { params }: RouteContext) {
       );
     }
 
+    const updateData = {
+      ...payload.data,
+      ...references.data,
+    };
+
+    // Remove undefined values so omitted fields remain unchanged.
+    const updateFields = Object.fromEntries(
+      Object.entries(updateData).filter(([, value]) => value !== undefined),
+    );
+
     const institute = await populateInstitute(
       ExploreInstitute.findByIdAndUpdate(
         id,
         {
-          $set: {
-            ...payload.data,
-            ...references.data,
-          },
+          $set: updateFields,
         },
         {
           new: true,

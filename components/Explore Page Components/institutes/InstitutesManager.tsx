@@ -98,6 +98,7 @@ export default function InstitutesManager() {
   }, []);
 
   const [institutes, setInstitutes] = useState<InstituteRecord[]>([]);
+  console.log({ institutes });
 
   const [areas, setAreas] = useState<SelectOption[]>([]);
   const [brands, setBrands] = useState<SelectOption[]>([]);
@@ -140,6 +141,14 @@ export default function InstitutesManager() {
 
   const getCacheKey = (page: number, search: string) =>
     `${search.trim().toLowerCase()}::${page}`;
+
+  // useEffect(() => {
+  //   if (institutes.length > 0) {
+  //     console.log("First institute:", institutes[0]);
+  //     console.log("Banner:", institutes[0].banner);
+  //     console.log("Short description:", institutes[0].shortDescription);
+  //   }
+  // }, [institutes]);
 
   useEffect(() => {
     const timeout = setTimeout(() => {

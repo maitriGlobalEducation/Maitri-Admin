@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useState, useTransition } from "react";
+import { Fragment, useEffect, useRef, useState, useTransition } from "react";
 import {
   Search,
   ChevronDown,
@@ -18,8 +18,12 @@ import {
   X,
   SlidersHorizontal,
   RotateCcw,
+  MessageSquare,
+  MessageCircle,
+  Check,
 } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { SiWhatsapp, SiGooglemessages } from "@icons-pack/react-simple-icons";
 
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -159,6 +163,233 @@ export default function CRMRecordsTable({
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
+  type ContactMethod = "whatsapp" | "sms" | "email";
+
+  type LeadStatus = "new" | "contacted" | "qualified" | "converted" | "lost";
+
+  type ContactActivity = {
+    _id: string;
+    type: "MESSAGE_SENT" | "STATUS_CHANGED";
+    channel?: "WHATSAPP" | "SMS" | "EMAIL";
+    previousStatus?: LeadStatus;
+    newStatus?: LeadStatus;
+    createdAt: string;
+    performedBy?: { username?: string } | null;
+  };
+
+  type PendingContact = {
+    leadId: string;
+    leadName: string;
+    method: ContactMethod;
+  };
+
+  const [pendingContact, setPendingContact] = useState<PendingContact | null>(
+    null,
+  );
+  const [showContactConfirmation, setShowContactConfirmation] = useState(false);
+  const [contactActivities, setContactActivities] = useState<
+    Record<string, ContactActivity[]>
+  >({});
+  const [activityLoading, setActivityLoading] = useState<
+    Record<string, boolean>
+  >({});
+  const [activityErrors, setActivityErrors] = useState<Record<string, string>>(
+    {},
+  );
+  const [isSavingContact, setIsSavingContact] = useState(false);
+  const [contactError, setContactError] = useState("");
+  const [statusOverrides, setStatusOverrides] = useState<
+    Record<string, LeadStatus>
+  >({});
+  const [statusSaving, setStatusSaving] = useState<Record<string, boolean>>({});
+  const [statusErrors, setStatusErrors] = useState<Record<string, string>>({});
+  const hasLeftWindow = useRef(false);
+
+  const statusOptions: { value: LeadStatus; label: string }[] = [
+    { value: "new", label: "New" },
+    { value: "contacted", label: "Contacted" },
+    { value: "qualified", label: "Qualified" },
+    { value: "converted", label: "Converted" },
+    { value: "lost", label: "Lost" },
+  ];
+
+  const getRecordStatus = (record: CRMRecord): LeadStatus => {
+    const value =
+      statusOverrides[record.id] ??
+      String(record.status ?? "new").toLowerCase();
+    return statusOptions.some((option) => option.value === value)
+      ? (value as LeadStatus)
+      : "new";
+  };
+
+  const updateLeadStatus = async (leadId: string, nextStatus: LeadStatus) => {
+    const record = records.find((item) => item.id === leadId);
+    if (
+      !record ||
+      getRecordStatus(record) === nextStatus ||
+      statusSaving[leadId]
+    )
+      return;
+
+    setStatusSaving((prev) => ({ ...prev, [leadId]: true }));
+    setStatusErrors((prev) => ({ ...prev, [leadId]: "" }));
+
+    try {
+      const response = await fetch(`/api/crm/leads/${leadId}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Failed to update lead status.");
+      }
+
+      setStatusOverrides((prev) => ({ ...prev, [leadId]: nextStatus }));
+      await loadContactActivities(leadId);
+    } catch (error) {
+      setStatusErrors((prev) => ({
+        ...prev,
+        [leadId]:
+          error instanceof Error ? error.message : "Failed to update status.",
+      }));
+    } finally {
+      setStatusSaving((prev) => ({ ...prev, [leadId]: false }));
+    }
+  };
+
+  const loadContactActivities = async (leadId: string) => {
+    setActivityLoading((prev) => ({ ...prev, [leadId]: true }));
+    setActivityErrors((prev) => ({ ...prev, [leadId]: "" }));
+
+    try {
+      const response = await fetch(
+        `/api/crm/leads/${leadId}/activities?limit=25`,
+        {
+          method: "GET",
+          cache: "no-store",
+        },
+      );
+
+      const contentType = response.headers.get("content-type") ?? "";
+
+      // If the response isn't JSON, treat it as an empty activity history.
+      if (!contentType.includes("application/json")) {
+        setContactActivities((prev) => ({
+          ...prev,
+          [leadId]: [],
+        }));
+        return;
+      }
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Failed to fetch contact history.");
+      }
+
+      setContactActivities((prev) => ({
+        ...prev,
+        [leadId]: result.data?.activities ?? [],
+      }));
+    } catch (error) {
+      setActivityErrors((prev) => ({
+        ...prev,
+        [leadId]:
+          error instanceof Error
+            ? error.message
+            : "Failed to load contact history.",
+      }));
+    } finally {
+      setActivityLoading((prev) => ({
+        ...prev,
+        [leadId]: false,
+      }));
+    }
+  };
+
+  useEffect(() => {
+    const handleBlur = () => {
+      // The blur listener may still hold the previous render's state.
+      // Record the blur unconditionally; focus checks whether a contact is pending.
+      hasLeftWindow.current = true;
+    };
+
+    const handleFocus = () => {
+      if (hasLeftWindow.current && pendingContact) {
+        setShowContactConfirmation(true);
+        hasLeftWindow.current = false;
+      }
+    };
+
+    window.addEventListener("blur", handleBlur);
+    window.addEventListener("focus", handleFocus);
+
+    return () => {
+      window.removeEventListener("blur", handleBlur);
+      window.removeEventListener("focus", handleFocus);
+    };
+  }, [pendingContact]);
+
+  const handleContactClick = (
+    leadId: string,
+    leadName: string,
+    method: ContactMethod,
+  ) => {
+    setPendingContact({ leadId, leadName, method });
+    setContactError("");
+    setShowContactConfirmation(false);
+    hasLeftWindow.current = false;
+  };
+
+  const handleContactConfirmation = async (sent: boolean) => {
+    if (!pendingContact || isSavingContact) return;
+
+    // "Not sent" is intentionally ignored: no request and no database record.
+    if (!sent) {
+      setShowContactConfirmation(false);
+      setPendingContact(null);
+      setContactError("");
+      return;
+    }
+
+    const channelMap = {
+      whatsapp: "WHATSAPP",
+      sms: "SMS",
+      email: "EMAIL",
+    } as const;
+
+    const { leadId, method } = pendingContact;
+
+    setIsSavingContact(true);
+    setContactError("");
+
+    try {
+      const response = await fetch(`/api/crm/leads/${leadId}/activities`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ channel: channelMap[method] }),
+      });
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Failed to record contact activity.");
+      }
+
+      setShowContactConfirmation(false);
+      setPendingContact(null);
+      await loadContactActivities(leadId);
+    } catch (error) {
+      setContactError(
+        error instanceof Error
+          ? error.message
+          : "Something went wrong. Please try again.",
+      );
+    } finally {
+      setIsSavingContact(false);
+    }
+  };
+
   useEffect(() => {
     setSearch(filters.q);
   }, [filters.q]);
@@ -246,7 +477,12 @@ export default function CRMRecordsTable({
   const lastRecord = Math.min(currentPage * pageSize, totalRecords);
 
   const toggleExpanded = (id: string) => {
-    setExpandedId((current) => (current === id ? null : id));
+    const isOpening = expandedId !== id;
+    setExpandedId(isOpening ? id : null);
+
+    if (isOpening) {
+      void loadContactActivities(id);
+    }
   };
 
   return (
@@ -532,6 +768,18 @@ export default function CRMRecordsTable({
               <tbody className="divide-y divide-zinc-100">
                 {records.map((record) => {
                   const isExpanded = expandedId === record.id;
+                  const getContactValue = (keywords: string[]) =>
+                    record.values
+                      .find((item) =>
+                        keywords.some((keyword) =>
+                          item.label.toLowerCase().includes(keyword),
+                        ),
+                      )
+                      ?.value?.trim() ?? "";
+
+                  const phone = getContactValue(["mobile", "phone"]);
+                  const email = getContactValue(["email"]);
+                  const whatsappNumber = phone.replace(/\D/g, "");
 
                   return (
                     <Fragment key={record.id}>
@@ -554,6 +802,9 @@ export default function CRMRecordsTable({
                               </span>
                             ) : column.key === "date" ? (
                               formatDateTime(record.date, timezone)
+                            ) : column.key === "status" ? (
+                              (statusOverrides[record.id] ??
+                              String(record.status ?? "—"))
                             ) : column.render ? (
                               column.render(record)
                             ) : (
@@ -618,6 +869,62 @@ export default function CRMRecordsTable({
                                 </div>
                               </div>
 
+                              {/* Manual lead status update */}
+                              <div className="rounded-xl border border-zinc-200 bg-white p-4">
+                                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                  <div>
+                                    <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                                      Lead status
+                                    </p>
+                                    <p className="mt-1 text-sm text-zinc-500">
+                                      Update the current stage manually.
+                                    </p>
+                                  </div>
+                                  <div className="w-full sm:max-w-56">
+                                    <Select
+                                      value={getRecordStatus(record)}
+                                      onValueChange={(value) => {
+                                        if (value)
+                                          void updateLeadStatus(
+                                            record.id,
+                                            value as LeadStatus,
+                                          );
+                                      }}
+                                      disabled={Boolean(
+                                        statusSaving[record.id],
+                                      )}
+                                    >
+                                      <SelectTrigger className="h-10 w-full rounded-xl border-zinc-200 bg-white text-sm">
+                                        <SelectValue placeholder="Select status" />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        {statusOptions.map((option) => (
+                                          <SelectItem
+                                            key={option.value}
+                                            value={option.value}
+                                          >
+                                            {option.label}
+                                          </SelectItem>
+                                        ))}
+                                      </SelectContent>
+                                    </Select>
+                                  </div>
+                                </div>
+                                {statusSaving[record.id] && (
+                                  <p className="mt-2 text-xs text-zinc-500">
+                                    Updating status...
+                                  </p>
+                                )}
+                                {statusErrors[record.id] && (
+                                  <p
+                                    role="alert"
+                                    className="mt-2 text-xs text-red-600"
+                                  >
+                                    {statusErrors[record.id]}
+                                  </p>
+                                )}
+                              </div>
+
                               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                                 {record.values.map((item, index) => {
                                   const label = item.label.toLowerCase();
@@ -658,6 +965,185 @@ export default function CRMRecordsTable({
                                     </div>
                                   );
                                 })}
+                              </div>
+
+                              {/* Quick contact actions */}
+
+                              {(phone || email) && (
+                                <div className="border-t border-zinc-200 pt-4">
+                                  <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                                    Contact lead
+                                  </p>
+
+                                  <div className="flex flex-wrap items-center gap-2.5">
+                                    {phone && (
+                                      <>
+                                        {/* SMS */}
+                                        <a
+                                          href={`sms:${phone}`}
+                                          onClick={() =>
+                                            handleContactClick(
+                                              record.id,
+                                              record.title,
+                                              "sms",
+                                            )
+                                          }
+                                          title="Send SMS"
+                                          className="group inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3.5 text-sm font-medium text-zinc-700 shadow-sm transition-all hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 hover:shadow"
+                                        >
+                                          <SiGooglemessages
+                                            size={18}
+                                            className="text-blue-600 transition-transform group-hover:scale-110"
+                                          />
+                                          SMS
+                                        </a>
+
+                                        {/* WhatsApp */}
+                                        <a
+                                          href={`https://wa.me/${whatsappNumber}`}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          onClick={() =>
+                                            handleContactClick(
+                                              record.id,
+                                              record.title,
+                                              "whatsapp",
+                                            )
+                                          }
+                                          title="Open WhatsApp"
+                                          className="group inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3.5 text-sm font-medium text-zinc-700 shadow-sm transition-all hover:border-green-200 hover:bg-green-50 hover:text-green-700 hover:shadow"
+                                        >
+                                          <SiWhatsapp
+                                            size={18}
+                                            className="text-[#25D366] transition-transform group-hover:scale-110"
+                                          />
+                                          WhatsApp
+                                        </a>
+                                      </>
+                                    )}
+
+                                    {/* Email */}
+                                    {email && (
+                                      <a
+                                        href={`mailto:${email}`}
+                                        onClick={() =>
+                                          handleContactClick(
+                                            record.id,
+                                            record.title,
+                                            "email",
+                                          )
+                                        }
+                                        title="Send email"
+                                        className="group inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3.5 text-sm font-medium text-zinc-700 shadow-sm transition-all hover:border-amber-200 hover:bg-amber-50 hover:text-amber-700 hover:shadow"
+                                      >
+                                        <Mail
+                                          size={18}
+                                          className="text-amber-600 transition-transform group-hover:scale-110"
+                                        />
+                                        Email
+                                      </a>
+                                    )}
+                                  </div>
+                                </div>
+                              )}
+
+                              {/* Lead activity */}
+                              <div className="rounded-xl border border-zinc-200 bg-white p-4">
+                                <h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                                  Lead activity
+                                </h4>
+
+                                {activityLoading[record.id] ? (
+                                  <p className="text-sm text-zinc-500">
+                                    Loading contact history...
+                                  </p>
+                                ) : activityErrors[record.id] ? (
+                                  <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <p className="text-sm text-red-600">
+                                      {activityErrors[record.id]}
+                                    </p>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void loadContactActivities(record.id)
+                                      }
+                                      className="cursor-pointer text-sm font-semibold text-amber-700 hover:text-amber-900"
+                                    >
+                                      Try again
+                                    </button>
+                                  </div>
+                                ) : (contactActivities[record.id]?.length ??
+                                    0) === 0 ? (
+                                  <p className="text-sm text-zinc-500">
+                                    No contact activity recorded yet.
+                                  </p>
+                                ) : (
+                                  <div className="space-y-3">
+                                    {(contactActivities[record.id] ?? []).map(
+                                      (activity) => {
+                                        const isStatusChange =
+                                          activity.type === "STATUS_CHANGED";
+                                        const ActivityIcon = isStatusChange
+                                          ? RotateCcw
+                                          : activity.channel === "WHATSAPP"
+                                            ? MessageCircle
+                                            : activity.channel === "SMS"
+                                              ? MessageSquare
+                                              : Mail;
+                                        const statusLabel = (
+                                          value?: LeadStatus,
+                                        ) =>
+                                          statusOptions.find(
+                                            (option) => option.value === value,
+                                          )?.label ??
+                                          value ??
+                                          "Unknown";
+                                        const activityLabel = isStatusChange
+                                          ? `Status changed: ${statusLabel(activity.previousStatus)} → ${statusLabel(activity.newStatus)}`
+                                          : activity.channel === "WHATSAPP"
+                                            ? "WhatsApp message sent"
+                                            : activity.channel === "SMS"
+                                              ? "SMS sent"
+                                              : "Email sent";
+
+                                        return (
+                                          <div
+                                            key={activity._id}
+                                            className="flex items-center justify-between gap-3"
+                                          >
+                                            <div className="flex min-w-0 items-center gap-3">
+                                              <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-zinc-50 text-zinc-600">
+                                                <ActivityIcon size={17} />
+                                              </div>
+                                              <div className="min-w-0">
+                                                <p className="text-sm font-medium text-zinc-800">
+                                                  {activityLabel}
+                                                </p>
+                                                <p className="text-xs text-zinc-400">
+                                                  {formatDateTime(
+                                                    activity.createdAt,
+                                                    timezone,
+                                                  )}
+                                                  {activity.performedBy
+                                                    ?.username
+                                                    ? ` · ${activity.performedBy.username}`
+                                                    : ""}
+                                                </p>
+                                              </div>
+                                            </div>
+                                            <span
+                                              className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${isStatusChange ? "bg-amber-50 text-amber-700" : "bg-green-50 text-green-700"}`}
+                                            >
+                                              {isStatusChange
+                                                ? "Updated"
+                                                : "Sent"}
+                                            </span>
+                                          </div>
+                                        );
+                                      },
+                                    )}
+                                  </div>
+                                )}
                               </div>
 
                               {canAssignLeads && (
@@ -743,6 +1229,71 @@ export default function CRMRecordsTable({
           </div>
         )}
       </div>
+
+      {/* Contact confirmation modal */}
+      {showContactConfirmation && pendingContact && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
+          <div className="relative w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-6 shadow-2xl">
+            <div className="mb-5 flex size-12 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+              <MessageSquare size={23} />
+            </div>
+
+            <button
+              type="button"
+              disabled={isSavingContact}
+              onClick={() => {
+                setShowContactConfirmation(false);
+                setPendingContact(null);
+                setContactError("");
+              }}
+              className="absolute right-4 top-4 flex size-8 cursor-pointer items-center justify-center rounded-lg text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 disabled:cursor-not-allowed disabled:opacity-60"
+              aria-label="Close dialog"
+            >
+              <X size={18} />
+            </button>
+
+            <h2 className="text-xl font-bold text-zinc-900">
+              Contact confirmation
+            </h2>
+
+            <p className="mt-2 text-sm leading-6 text-zinc-500">
+              Did you manage to contact{" "}
+              <span className="font-semibold text-zinc-800">
+                {pendingContact.leadName}
+              </span>{" "}
+              through {pendingContact.method}?
+            </p>
+
+            {contactError && (
+              <p role="alert" className="mt-3 text-sm text-red-600">
+                {contactError}
+              </p>
+            )}
+
+            <div className="mt-5 grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                disabled={isSavingContact}
+                onClick={() => void handleContactConfirmation(true)}
+                className="flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-amber-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <Check size={16} />
+                {isSavingContact ? "Saving..." : "Yes, sent"}
+              </button>
+
+              <button
+                type="button"
+                disabled={isSavingContact}
+                onClick={() => void handleContactConfirmation(false)}
+                className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-zinc-200 px-4 py-3 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <X size={16} />
+                Not sent
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

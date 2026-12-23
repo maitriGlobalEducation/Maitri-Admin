@@ -96,7 +96,7 @@ export default function TextEditor({ content, onChange }: TextEditorProps) {
     editorProps: {
       attributes: {
         class:
-          "blog-editor ProseMirror min-h-80 px-5 py-4 text-sm leading-7 text-zinc-800 outline-none",
+          "blog-editor ProseMirror min-h-full px-5 py-4 text-sm leading-7 text-zinc-800 outline-none",
       },
     },
   });
@@ -322,7 +322,9 @@ export default function TextEditor({ content, onChange }: TextEditorProps) {
         </div>
       )}
 
-      <EditorContent editor={editor} />
+      <div className="h-125 overflow-y-auto overscroll-contain">
+        <EditorContent editor={editor} />
+      </div>
     </div>
   );
 }
