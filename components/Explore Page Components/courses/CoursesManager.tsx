@@ -310,6 +310,12 @@ export default function CoursesManager() {
         scholarshipResult,
       ] = results;
 
+      console.log("CATEGORY RESPONSE:", categoryResult.body);
+      console.log("AREA RESPONSE:", areaResult.body);
+      console.log("INSTITUTE RESPONSE:", instituteResult.body);
+      console.log("CAMPUS RESPONSE:", campusResult.body);
+      console.log("SCHOLARSHIP RESPONSE:", scholarshipResult.body);
+
       setCategories(categoryResult.body.courseCategories ?? []);
       setAreas(areaResult.body.areas ?? []);
       setInstitutes(instituteResult.body.institutes ?? []);
