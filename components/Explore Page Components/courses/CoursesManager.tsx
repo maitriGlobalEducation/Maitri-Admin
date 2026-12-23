@@ -159,6 +159,7 @@ export default function CoursesManager() {
   const [totalPages, setTotalPages] = useState(0);
 
   const [validationError, setValidationError] = useState("");
+  const [referencesLoading, setReferencesLoading] = useState(true);
 
   const pageCache = useRef(new Map<string, CoursePage>());
   const requestControllers = useRef(new Map<string, AbortController>());
@@ -274,6 +275,8 @@ export default function CoursesManager() {
   }, [currentPage, debouncedSearch, loadPage]);
 
   const loadReferenceData = useCallback(async () => {
+    setReferencesLoading(true);
+    setError("");
     try {
       const endpoints = [
         "/api/cms/explore/course-categories",
@@ -336,6 +339,8 @@ export default function CoursesManager() {
           ? error.message
           : "Failed to load course references.",
       );
+    } finally {
+      setReferencesLoading(false);
     }
   }, []);
 
@@ -815,6 +820,7 @@ export default function CoursesManager() {
         onReset={resetForm}
         onCancelEdit={resetForm}
         onInstituteChange={handleInstituteChange}
+        referencesLoading={referencesLoading}
       />
 
       {validationError && (

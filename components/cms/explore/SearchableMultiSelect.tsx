@@ -25,6 +25,7 @@ type Props = {
   onChange: (value: string[]) => void;
   multiple?: boolean;
   required?: boolean;
+  loading?: boolean;
 };
 
 export default function SearchableMultiSelect({
@@ -35,6 +36,7 @@ export default function SearchableMultiSelect({
   onChange,
   multiple = true,
   required,
+  loading = false,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -240,7 +242,12 @@ export default function SearchableMultiSelect({
 
           {/* Options */}
           <div className="max-h-60 overflow-y-auto p-1.5">
-            {filteredOptions.length > 0 ? (
+            {loading ? (
+              <div className="flex items-center justify-center gap-2 px-4 py-8">
+                <div className="size-4 animate-spin rounded-full border-2 border-zinc-300 border-t-amber-600" />
+                <p className="text-sm text-zinc-500">Loading options...</p>
+              </div>
+            ) : filteredOptions.length > 0 ? (
               filteredOptions.map((option) => {
                 const selected = value.includes(option._id);
 
@@ -263,7 +270,6 @@ export default function SearchableMultiSelect({
                       {option.name}
                     </span>
 
-                    {/* Indicator only for multi-select */}
                     {multiple ? (
                       <span
                         className={`flex size-4.5 shrink-0 items-center justify-center rounded border transition ${
@@ -290,10 +296,12 @@ export default function SearchableMultiSelect({
               <div className="px-4 py-8 text-center">
                 <Search size={18} className="mx-auto mb-2 text-zinc-400" />
                 <p className="text-sm font-medium text-zinc-700">
-                  No results found
+                  {search ? "No results found" : "No options found"}
                 </p>
                 <p className="mt-1 text-xs text-zinc-400">
-                  Try searching with a different name.
+                  {search
+                    ? "Try searching with a different name."
+                    : "There are currently no options available."}
                 </p>
               </div>
             )}

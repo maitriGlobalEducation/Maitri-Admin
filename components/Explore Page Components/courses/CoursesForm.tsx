@@ -63,6 +63,7 @@ export interface CourseFormProps {
   intakeOptions: SelectOption[];
 
   courseLanguages: CourseLanguage[];
+  referencesLoading: boolean;
 
   onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
   onReset: () => void;
@@ -122,6 +123,7 @@ export default function CourseForm({
   onReset,
   onCancelEdit,
   onInstituteChange,
+  referencesLoading,
 }: CourseFormProps) {
   const [manualSlug, setManualSlug] = useState(false);
 
@@ -253,6 +255,7 @@ export default function CourseForm({
             onChange={(value: string[]) =>
               updateField("courseCategory", value[0] ?? "")
             }
+            loading={referencesLoading}
             placeholder="Search course categories..."
             multiple={false}
             required
@@ -265,6 +268,7 @@ export default function CourseForm({
             options={institutes}
             value={form.institute ? [form.institute] : []}
             onChange={(value: string[]) => onInstituteChange(value[0] ?? "")}
+            loading={referencesLoading}
             placeholder="Search institutes..."
             multiple={false}
             required
@@ -277,6 +281,7 @@ export default function CourseForm({
             options={areas}
             value={form.area ? [form.area] : []}
             onChange={(value: string[]) => updateField("area", value[0] ?? "")}
+            loading={referencesLoading}
             placeholder="Search all areas..."
             multiple={false}
             required
@@ -289,6 +294,7 @@ export default function CourseForm({
             options={scholarships}
             value={form.scholarships}
             onChange={(value: string[]) => updateField("scholarships", value)}
+            loading={referencesLoading}
             placeholder="Search scholarships..."
           />
         </div>
