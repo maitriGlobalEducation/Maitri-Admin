@@ -586,7 +586,13 @@ export default function ExploreResourceManager({
           <div className="space-y-3">
             <MediaUploader
               label="Upload image"
-              mediaType="explore-areas"
+              mediaType={
+                kind === "campuses"
+                  ? "explore-campuses"
+                  : kind === "areas"
+                    ? "explore-areas"
+                    : "explore-brands"
+              }
               value={
                 form.imageUrl
                   ? {
