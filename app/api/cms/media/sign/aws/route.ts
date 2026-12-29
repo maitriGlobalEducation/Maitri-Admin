@@ -121,10 +121,10 @@ export async function POST(request: NextRequest) {
       expiresIn: 300,
     });
 
-    const region = process.env.AWS_REGION!;
-    const bucket = process.env.AWS_S3_BUCKET!;
+    // const region = process.env.AWS_REGION!;
+    // const bucket = process.env.AWS_S3_BUCKET!;
 
-    const url = `https://${bucket}.s3.${region}.amazonaws.com/${key
+    const url = `https://d2gftmnx3cmf9w.cloudfront.net/${key
       .split("/")
       .map(encodeURIComponent)
       .join("/")}`;
