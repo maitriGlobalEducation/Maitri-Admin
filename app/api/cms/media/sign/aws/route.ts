@@ -124,7 +124,13 @@ export async function POST(request: NextRequest) {
     // const region = process.env.AWS_REGION!;
     // const bucket = process.env.AWS_S3_BUCKET!;
 
-    const url = `https://d2gftmnx3cmf9w.cloudfront.net/${key
+    const cloudFrontDomain = process.env.AWS_CLOUDFRONT_DOMAIN;
+
+    if (!cloudFrontDomain) {
+      throw new Error("CloudFront domain is not configured");
+    }
+
+    const url = `https://${cloudFrontDomain}/${key
       .split("/")
       .map(encodeURIComponent)
       .join("/")}`;
