@@ -152,7 +152,7 @@
    line-height: 1.8;
  }
 
- /* Visible light borders on every cell */
+ /* Visible light borders on each cell */
  .blog-editor table th,
  .blog-editor table td,
  .blog-editor.ProseMirror table th,
